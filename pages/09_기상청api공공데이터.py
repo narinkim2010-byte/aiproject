@@ -16,7 +16,6 @@ st.set_page_config(
 
 SEOUL = ZoneInfo("Asia/Seoul")
 
-# 서울 25개 구 격자 좌표
 DISTRICTS = {
     "강남구": (61, 126),
     "강동구": (62, 126),
@@ -136,7 +135,7 @@ def rain_text(value):
 
 
 # ==========================================
-# 5. 기상청 API 호출
+# 5. API 호출
 # ==========================================
 @st.cache_data(ttl=1800)
 def get_weather(nx, ny):
@@ -150,12 +149,11 @@ def get_weather(nx, ny):
 
     current = datetime.now(SEOUL)
 
-    # 기상청 단기예보 발표시간
     release_hours = [2, 5, 8, 11, 14, 17, 20, 23]
 
     candidates = []
 
-    # 최근 발표시간 찾기
+    # 최근 발표시간 계산
     for day_offset in range(2):
 
         date = current.date() - timedelta(days=day_offset)
@@ -170,7 +168,6 @@ def get_weather(nx, ny):
                 tzinfo=SEOUL
             )
 
-            # 발표 후 약 10분 경과한 데이터만 사용
             if dt + timedelta(minutes=10) <= current:
                 candidates.append(dt)
 
@@ -234,7 +231,6 @@ def get_weather(nx, ny):
 
             last_error = str(e)
 
-    # 실제 오류 표시
     st.error("API 요청 실패")
     st.code(last_error)
 
@@ -251,6 +247,7 @@ def make_dataframe(items):
 
     df = pd.DataFrame(items)
 
+    # 시간대 정보가 없는 datetime으로 통일
     df["datetime"] = pd.to_datetime(
         df["fcstDate"] + df["fcstTime"],
         format="%Y%m%d%H%M"
@@ -330,7 +327,9 @@ if st.button("🌸 날씨 확인하기", use_container_width=True):
         df["fcstDate"] == today_str
     ]
 
+    # 현재 서울 시간에서 시간대 정보만 제거
     current_hour = datetime.now(SEOUL).replace(
+        tzinfo=None,
         minute=0,
         second=0,
         microsecond=0
@@ -340,11 +339,13 @@ if st.button("🌸 날씨 확인하기", use_container_width=True):
         today_df["category"] == "TMP"
     ].copy()
 
+    # datetime은 모두 시간대 정보가 없는 상태
     tmp_df["datetime"] = pd.to_datetime(
         tmp_df["fcstDate"] + tmp_df["fcstTime"],
         format="%Y%m%d%H%M"
     )
 
+    # 현재 시간 이후의 예보 검색
     future_tmp = tmp_df[
         tmp_df["datetime"] >= current_hour
     ]
@@ -387,7 +388,7 @@ if st.button("🌸 날씨 확인하기", use_container_width=True):
     )
 
     # ==========================================
-    # 9. 메인 날씨 표시
+    # 9. 메인 날씨
     # ==========================================
     st.markdown(
         f"""
@@ -475,24 +476,28 @@ if st.button("🌸 날씨 확인하기", use_container_width=True):
 
                 preferred_time = preferred_times[period]
 
-                row_time = selected_times[
-                    selected_times["fcstTime"]
-                    == preferred_time
+                # 해당 시간대의 TMP 행을 먼저 찾기
+                temp_rows = selected_times[
+                    selected_times["category"] == "TMP"
+                ]
+
+                row_time = temp_rows[
+                    temp_rows["fcstTime"] == preferred_time
                 ]
 
                 if row_time.empty:
 
-                    row_time = selected_times[
-                        selected_times["category"] == "TMP"
-                    ]
+                    row_time = temp_rows
 
                 if row_time.empty:
 
                     st.info("예보 데이터가 없습니다.")
                     continue
 
+                selected_time_str = row_time.iloc[0]["fcstTime"]
+
                 selected_datetime = pd.to_datetime(
-                    date_str + row_time.iloc[0]["fcstTime"],
+                    date_str + selected_time_str,
                     format="%Y%m%d%H%M"
                 )
 
